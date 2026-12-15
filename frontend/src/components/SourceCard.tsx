@@ -36,7 +36,7 @@ export default function SourceCard({ source, index, onClick }: SourceCardProps) 
       </div>
       
       <p className="text-[0.8rem] text-text-muted line-clamp-2 italic leading-relaxed relative z-10">
-        "{source.preview}"
+        &ldquo;{source.preview}&rdquo;
       </p>
       
       {/* Similarity Bar */}
