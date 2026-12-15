@@ -1,6 +1,7 @@
 # DocuQuery · Document RAG
 
 [![CI](https://github.com/kathanCodes/Document_RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/kathanCodes/Document_RAG/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/live-vercel-black?logo=vercel)](https://kathan-docuquery.vercel.app)
 [![API on Render](https://img.shields.io/badge/api-render-46e3b7?logo=render&logoColor=white)](https://document-rag-api-hhnl.onrender.com/api/health)
 ![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.14-3776ab?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.168-009688?logo=fastapi&logoColor=white)
@@ -9,7 +10,8 @@
 
 Upload a PDF, Word or text document and ask questions about it. DocuQuery finds the passages that matter with semantic search, then has a large language model answer **only from those passages**, and shows you the excerpts each answer came from.
 
-**API:** https://document-rag-api-hhnl.onrender.com/api/health (free instance: the first request after 15 idle minutes takes about a minute)
+**Live:** https://kathan-docuquery.vercel.app · **API:** https://document-rag-api-hhnl.onrender.com/api/health
+(free instance: the first request after 15 idle minutes takes about a minute)
 
 ## Features
 
@@ -137,7 +139,7 @@ CI runs all of this, plus a Docker build, on every push and pull request.
 ## Deployment
 
 - **API:** Render free web service from [`render.yaml`](render.yaml) (Docker, `backend/`). Set `GROQ_API_KEY` in the Render dashboard. The free instance sleeps after 15 idle minutes, and documents live in memory, so they're lost when it sleeps or redeploys.
-- **Frontend:** Vercel Hobby project `docuquery` with root directory `frontend` and `NEXT_PUBLIC_API_URL=https://document-rag-api-hhnl.onrender.com/api`.
+- **Frontend:** Vercel Hobby project `docuquery` (https://kathan-docuquery.vercel.app) with root directory `frontend` and `NEXT_PUBLIC_API_URL=https://document-rag-api-hhnl.onrender.com/api`.
 
 Both are free tiers. See [SETUP.md](SETUP.md#deployment).
 

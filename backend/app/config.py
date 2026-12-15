@@ -49,7 +49,7 @@ class Settings:
     allowed_origins: list[str] = field(
         default_factory=lambda: _list(
             "ALLOWED_ORIGINS",
-            "http://localhost:3000,http://127.0.0.1:3000,https://docuquery.vercel.app,https://frontend-nine-khaki-66.vercel.app",
+            "http://localhost:3000,http://127.0.0.1:3000,https://kathan-docuquery.vercel.app,https://frontend-nine-khaki-66.vercel.app",
         )
     )
     # Also allow this project's Vercel preview deployments

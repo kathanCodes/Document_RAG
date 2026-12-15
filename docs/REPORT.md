@@ -1,7 +1,7 @@
 # Retrieval-Augmented Question Answering over User Documents: Audit, Re-architecture and Free-Tier Deployment
 
 **Project report** · Kathan Zula · December 2026
-Repository: `kathanCodes/Document_RAG` · API: https://document-rag-api-hhnl.onrender.com/api/health
+Repository: `kathanCodes/Document_RAG` · Live: https://kathan-docuquery.vercel.app · API: https://document-rag-api-hhnl.onrender.com/api/health
 
 ---
 
@@ -134,7 +134,7 @@ Backend tests replace the embedding model with a deterministic hashed bag-of-wor
 | Tier     | Platform            | Plan            | Configuration |
 | -------- | ------------------- | --------------- | ------------- |
 | API      | Render web service  | Free            | Docker from `backend/`, health check `/api/health`, `GROQ_API_KEY` set in the dashboard |
-| Frontend | Vercel              | Hobby (free)    | Project `docuquery`, root `frontend`, `NEXT_PUBLIC_API_URL` → Render |
+| Frontend | Vercel              | Hobby (free)    | Project `docuquery` at `kathan-docuquery.vercel.app`, root `frontend`, `NEXT_PUBLIC_API_URL` → Render |
 
 The frontend calls the API directly, with CORS, instead of through a Vercel rewrite, so slow cold starts on the free API instance can't hit the proxy's timeout. The free Render instance sleeps after 15 idle minutes, so the first request after that waits about a minute. The UI wakes the API with a health check as soon as the page loads, and explains the delay if a request fails.
 

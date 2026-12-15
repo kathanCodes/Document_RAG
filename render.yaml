@@ -13,4 +13,4 @@ services:
       - key: GROQ_API_KEY
         sync: false # entered in the Render dashboard, never committed
       - key: ALLOWED_ORIGINS
-        value: http://localhost:3000,https://docuquery.vercel.app,https://frontend-nine-khaki-66.vercel.app
+        value: http://localhost:3000,https://kathan-docuquery.vercel.app,https://frontend-nine-khaki-66.vercel.app

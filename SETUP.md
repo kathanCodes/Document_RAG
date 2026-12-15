@@ -128,7 +128,7 @@ Free-plan behaviour: the instance sleeps after 15 minutes without requests and t
 ### Frontend on Vercel (Hobby)
 
 1. Vercel → **Add New → Project** → import this repository, **Root Directory** `frontend`.
-   (Already created as `docuquery`.)
+   (Already created as `docuquery`: https://kathan-docuquery.vercel.app.)
 2. Add the environment variable `NEXT_PUBLIC_API_URL=https://document-rag-api-hhnl.onrender.com/api`.
 3. Every push deploys: `main` to production, other branches to preview URLs.
 
