@@ -48,7 +48,8 @@ class Settings:
     # Comma-separated list of frontend origins allowed to call the API
     allowed_origins: list[str] = field(
         default_factory=lambda: _list(
-            "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,https://frontend-nine-khaki-66.vercel.app"
+            "ALLOWED_ORIGINS",
+            "http://localhost:3000,http://127.0.0.1:3000,https://docuquery.vercel.app,https://frontend-nine-khaki-66.vercel.app",
         )
     )
     # Also allow this project's Vercel preview deployments
