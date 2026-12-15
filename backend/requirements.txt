@@ -1,0 +1,19 @@
+# Runtime dependencies for the Document RAG API (tested on Python 3.12–3.14)
+fastapi==0.168.1
+uvicorn[standard]==0.57.0
+python-multipart==0.0.34
+pydantic==2.14.4
+python-dotenv==1.2.4
+
+# Document loading and chunking
+pypdf==7.4.0
+python-docx==1.2.0
+langchain-text-splitters==1.2.0
+
+# Embeddings (ONNX runtime, no PyTorch) and vector search
+fastembed==0.10.0
+faiss-cpu==1.16.1
+numpy==2.5.5
+
+# LLM
+groq==1.7.0
