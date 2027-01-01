@@ -122,6 +122,7 @@ Both services run on free tiers; nothing here needs a paid plan.
    (Already created as `document-rag-api`: https://document-rag-api-hhnl.onrender.com.)
 2. In the service's **Environment** tab, add `GROQ_API_KEY` (free: https://console.groq.com/keys). Until then the app answers with quoted passages.
 3. If the frontend lives on another domain, add it to `ALLOWED_ORIGINS`.
+4. In **Settings → Branch**, check that the service deploys `main`, so every push to `main` that touches `backend/` redeploys the API.
 
 Free-plan behaviour: the instance sleeps after 15 minutes without requests and takes about a minute to wake, and has 512 MB of memory (this service uses about 320 MB). Documents are kept in memory, so they're lost when it sleeps or redeploys.
 
@@ -131,10 +132,6 @@ Free-plan behaviour: the instance sleeps after 15 minutes without requests and t
    (Already created as `docuquery`: https://kathan-docuquery.vercel.app.)
 2. Add the environment variable `NEXT_PUBLIC_API_URL=https://document-rag-api-hhnl.onrender.com/api`.
 3. Every push deploys: `main` to production, other branches to preview URLs.
-
-### After merging the upgrade branch
-
-The Render service currently deploys the `upgrade/industry-standard` branch. After merging, change **Settings → Branch** to `main`.
 
 ## Troubleshooting
 
