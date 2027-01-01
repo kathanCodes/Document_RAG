@@ -52,7 +52,7 @@ def build_engine() -> RAGEngine:
     if settings.groq_api_key:
         llm = GroqLLM()
     else:
-        logger.warning("GROQ_API_KEY is not set: uploads work, but /api/ask will return 503.")
+        logger.warning("GROQ_API_KEY is not set: /api/ask will quote the best-matching passages instead.")
     return RAGEngine(embedder=Embedder(), llm=llm)
 
 

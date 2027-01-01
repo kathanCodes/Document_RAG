@@ -123,6 +123,31 @@ def split_into_chunks(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Passages: the small pieces that are matched against a question
+# ─────────────────────────────────────────────────────────────────────────────
+PAGE_MARKER = re.compile(r"\[Page \d+\]")
+
+
+def split_into_passages(text: str) -> list[str]:
+    """
+    Split a chunk into short passages (about one paragraph each).
+
+    One vector for a whole chunk blurs its topics together, and the embedding
+    model ignores everything after 256 tokens. So passages are embedded and
+    searched, and the chunk around the best ones is used as context
+    ("small-to-big" retrieval). Every passage is an exact quote of the chunk.
+    """
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=settings.passage_size,
+        chunk_overlap=0,
+        separators=["\n\n", "\n", ". ", "? ", "! ", " ", ""],
+        keep_separator="end",  # a full stop stays with its sentence
+    )
+    parts = (part.strip() for block in PAGE_MARKER.split(text) for part in splitter.split_text(block))
+    return [part for part in parts if len(part) >= settings.min_passage_chars] or [text[: settings.passage_size]]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Loaders — one function per file type
 # ─────────────────────────────────────────────────────────────────────────────
 def load_pdf(file_path: str) -> str:

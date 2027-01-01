@@ -88,11 +88,18 @@ export interface Source {
   source: string;
   chunk_index: number;
   similarity: number;
+  /** The passage that matched the question: an exact quote of `text`. */
   preview: string;
+  /** The whole chunk around it, which is what the AI model reads. */
+  text: string;
 }
 
 export interface AskResponse {
   answer: string;
+  /** "ai": written by the language model. "passages": quotes only, because no model was available. */
+  mode: "ai" | "passages";
+  /** Why the answer is not from the AI model, if so. */
+  notice: string | null;
   sources: Source[];
   retrieved_chunks: number;
   question: string;

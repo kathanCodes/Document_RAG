@@ -15,7 +15,7 @@ HOW EMBEDDINGS WORK (intuition):
   "Policyholder notification deadline"       → [0.11, -0.43, 0.85, ...]  ← close!
   "The sky is blue"                          → [-0.9,  0.22, 0.01, ...]  ← far away
 
-  When you ask a question, we embed the question and find chunks
+  When you ask a question, we embed the question and find passages
   with vectors that are "close" (high cosine similarity).
 
 COSINE SIMILARITY:
@@ -58,12 +58,9 @@ class Embedder:
         return self._normalise(np.asarray(next(iter(self.model.embed([text])))))
 
     def embed_texts(self, texts: list[str], batch_size: int = 32) -> np.ndarray:
-        """Many strings → 2D array (N, dim), used for document chunks."""
+        """Many strings → 2D array (N, dim), used for document passages."""
         if not texts:
             return np.zeros((0, self.dimension), dtype=np.float32)
         vectors = np.asarray(list(self.model.embed(texts, batch_size=batch_size)))
         logger.info(f"Embedded {len(texts)} texts. Shape: {vectors.shape}")
         return self._normalise(vectors)
-
-    def embed_chunks(self, chunks) -> np.ndarray:
-        return self.embed_texts([chunk.text for chunk in chunks])

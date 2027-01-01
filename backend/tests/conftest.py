@@ -32,9 +32,6 @@ class FakeEmbedder:
     def embed_texts(self, texts: list[str]) -> np.ndarray:
         return np.stack([self.embed_text(t) for t in texts]) if texts else np.zeros((0, DIM), dtype=np.float32)
 
-    def embed_chunks(self, chunks) -> np.ndarray:
-        return self.embed_texts([c.text for c in chunks])
-
 
 class FakeLLM:
     model_name = "fake-llm"

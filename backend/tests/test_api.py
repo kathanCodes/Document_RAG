@@ -28,7 +28,9 @@ def test_upload_ask_flow(client):
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["answer"].startswith("ANSWER")
+    assert (body["mode"], body["notice"]) == ("ai", None)
     assert body["sources"][0]["source"] == "plants.txt"
+    assert body["sources"][0]["text"].startswith("Photosynthesis")
 
 
 def test_other_session_cannot_see_documents(client):
@@ -67,12 +69,26 @@ def test_question_validation(client):
     assert client.post("/api/ask", headers=SESSION_A, json={"question": "   "}).status_code == 422
 
 
-def test_llm_errors_map_to_http_status(client, llm):
+def test_llm_errors_fall_back_to_quoted_passages(client, llm):
     upload(client, SESSION_A)
-    llm.fail_with = LLMError("rate limited", status_code=429)
-    res = client.post("/api/ask", headers=SESSION_A, json={"question": "What is photosynthesis in plants?"})
-    assert res.status_code == 429
-    assert res.json()["detail"] == "rate limited"
+    llm.fail_with = LLMError("The AI service is busy (rate limit).", status_code=429)
+    res = client.post("/api/ask", headers=SESSION_A, json={"question": "Which plants use sunlight and water?"})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["mode"] == "passages"
+    assert body["notice"].startswith("The AI service is busy")
+    assert "green plants use sunlight" in body["answer"]
+    assert "(plants.txt)" in body["answer"]
+
+
+def test_works_without_an_api_key(client, engine):
+    engine.llm = None
+    upload(client, SESSION_A)
+    assert client.get("/api/health", headers=SESSION_A).json()["api_key_configured"] is False
+    body = client.post("/api/ask", headers=SESSION_A, json={"question": "Which plants use sunlight?"}).json()
+    assert body["mode"] == "passages"
+    assert "switched off" in body["notice"]
+    assert "sunlight" in body["answer"]
 
 
 def test_configure_endpoint_removed(client):

@@ -1,8 +1,9 @@
 """
 pipeline.py — RAG orchestration and per-session state
 ======================================================
-    upload: load → clean → chunk → embed → add to the session's index
-    ask:    embed question → search the session's index → build context → LLM
+    upload: load → clean → chunk → split into passages → embed → add to the session's index
+    ask:    embed question → find the closest passages → give the LLM the chunks around them
+            (without a working LLM: quote those passages, marked as such)
 
 The embedding model and LLM client are shared (loaded once). Each session has
 its own VectorStore, so visitors never see each other's documents. Sessions live
@@ -19,14 +20,18 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .config import settings
-from .documents import DocumentChunk, process_document
+from .documents import process_document, split_into_passages
 from .embedder import Embedder
 from .llm import AnswerGenerator, LLMError
-from .vector_store import VectorStore
+from .vector_store import Hit, VectorStore
 
 logger = logging.getLogger(__name__)
 
 NOT_FOUND_ANSWER = "I could not find information about this in the provided document."
+NO_KEY_NOTICE = "AI answers are switched off on this server."
+PASSAGES_NOTICE = "These are the best-matching passages from your documents."
+
+MAX_PASSAGES = 3
 
 
 class LimitExceeded(Exception):
@@ -67,6 +72,17 @@ class SessionStore:
                 self._sessions.move_to_end(session_id)
             return session
 
+    def enforce_total(self, max_chunks: int, keep: str) -> None:
+        """Drop the least recently used sessions (never `keep`) until all of them fit in memory."""
+        with self._lock:
+            total = sum(s.store.total_chunks for s in self._sessions.values())
+            for sid in list(self._sessions):
+                if total <= max_chunks:
+                    break
+                if sid != keep:
+                    total -= self._sessions.pop(sid).store.total_chunks
+                    logger.info(f"Evicted session {sid[:8]}… to free memory")
+
     def drop(self, session_id: str) -> None:
         with self._lock:
             self._sessions.pop(session_id, None)
@@ -102,9 +118,11 @@ class RAGEngine:
                     f"This session can hold up to {settings.max_chunks_per_session} chunks. "
                     "Remove some documents first."
                 )
-            embeddings = self.embedder.embed_chunks(chunks)
+            passages = [split_into_passages(chunk.text) for chunk in chunks]
+            embeddings = self.embedder.embed_texts([text for texts in passages for text in texts])
             session.store.remove_source(source_name)
-            session.store.add_chunks(chunks, embeddings)
+            session.store.add_chunks(chunks, passages, embeddings)
+            self.sessions.enforce_total(settings.max_chunks_total, keep=session_id)
             return {
                 "status": "indexed",
                 "filename": source_name,
@@ -121,22 +139,32 @@ class RAGEngine:
             raise LookupError("No document indexed yet. Upload a document first.")
         self._check_rate(session)
 
-        results = session.store.search(
-            self.embedder.embed_text(question), top_k=top_k, threshold=settings.similarity_threshold
-        )
-        if not results:
-            return {"answer": NOT_FOUND_ANSWER, "sources": [], "retrieved_chunks": 0, "question": question}
-
-        if self.llm is None:
-            raise LLMError("The server has no GROQ_API_KEY configured.", status_code=503)
-
-        answer = self.llm.generate_answer(question=question, context=build_context(results))
-        return {
-            "answer": answer,
-            "sources": [source_entry(chunk, score) for chunk, score in results],
-            "retrieved_chunks": len(results),
+        query = self.embedder.embed_text(question)
+        hits = session.store.search(query, top_k=top_k, threshold=settings.similarity_threshold)
+        response = {
+            "answer": NOT_FOUND_ANSWER,
+            "mode": "ai" if self.llm else "passages",  # who wrote the answer
+            "notice": None,
+            "sources": [source_entry(hit) for hit in hits],
+            "retrieved_chunks": len(hits),
             "question": question,
         }
+        if not hits:
+            return response
+
+        if self.llm is None:
+            reason = NO_KEY_NOTICE
+        else:
+            try:
+                response["answer"] = self.llm.generate_answer(question=question, context=build_context(hits))
+                return response
+            except LLMError as exc:
+                logger.warning(f"Answering with passages: {exc}")
+                reason = str(exc)
+        response["answer"] = best_passages(hits)
+        response["mode"] = "passages"
+        response["notice"] = f"{reason} {PASSAGES_NOTICE}"
+        return response
 
     def _check_rate(self, session: Session) -> None:
         now = time.monotonic()
@@ -162,20 +190,36 @@ class RAGEngine:
         return session is not None and session.store.total_chunks > 0
 
 
-def build_context(results: list[tuple[DocumentChunk, float]]) -> str:
+def best_passages(hits: list[Hit]) -> str:
+    """Quote the passages closest to the question, each with its source. Nothing is generated."""
+    ranked = sorted(
+        ((score, text, hit.chunk.metadata.get("source", "Unknown")) for hit in hits for text, score in hit.passages),
+        key=lambda item: -item[0],
+    )
+    quotes: list[tuple[str, str]] = []
+    for score, text, source in ranked:
+        if len(quotes) == MAX_PASSAGES or score < 0.6 * ranked[0][0]:
+            break
+        # Chunks overlap, so neighbours can contain the same passage.
+        if not any(text in seen or seen in text for seen, _ in quotes):
+            quotes.append((text, source))
+    return "\n\n".join(f"“{text}” ({source})" for text, source in quotes)
+
+
+def build_context(hits: list[Hit]) -> str:
     """Join retrieved chunks into the LLM context, labelled with their source and relevance."""
     parts = []
-    for rank, (chunk, score) in enumerate(results, start=1):
-        source = chunk.metadata.get("source", "Unknown")
-        parts.append(f"[Excerpt {rank} | {source} | relevance {score:.2f}]\n{chunk.text}")
+    for rank, hit in enumerate(hits, start=1):
+        source = hit.chunk.metadata.get("source", "Unknown")
+        parts.append(f"[Excerpt {rank} | {source} | relevance {hit.score:.2f}]\n{hit.chunk.text}")
     return "\n\n---\n\n".join(parts)
 
 
-def source_entry(chunk: DocumentChunk, score: float) -> dict[str, Any]:
-    text = chunk.text
+def source_entry(hit: Hit) -> dict[str, Any]:
     return {
-        "source": chunk.metadata.get("source", "Unknown"),
-        "chunk_index": chunk.metadata.get("chunk_index"),
-        "similarity": round(score, 3),
-        "preview": text[:200] + "..." if len(text) > 200 else text,
+        "source": hit.chunk.metadata.get("source", "Unknown"),
+        "chunk_index": hit.chunk.metadata.get("chunk_index"),
+        "similarity": round(hit.score, 3),
+        "preview": hit.passages[0][0],  # the passage that matched, an exact quote of `text`
+        "text": hit.chunk.text,
     }

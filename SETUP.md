@@ -42,8 +42,8 @@ cp backend/.env.example backend/.env
 
 | Variable               | Default                                  | Purpose                                                    |
 | ---------------------- | ---------------------------------------- | ---------------------------------------------------------- |
-| `GROQ_API_KEY`         | _(empty)_                                | Required for answers. Without it uploads work and `/api/ask` returns 503. |
-| `GROQ_MODEL`           | `llama-3.1-8b-instant`                   | Any Groq chat model                                         |
+| `GROQ_API_KEY`         | _(empty)_                                | Needed for AI answers. Without it `/api/ask` quotes the best-matching passages. |
+| `GROQ_MODEL`           | `openai/gpt-oss-20b,openai/gpt-oss-120b` | Groq chat models, comma-separated. The next one is used when Groq [retires](https://console.groq.com/docs/deprecations) the first. |
 | `EMBEDDING_MODEL`      | `sentence-transformers/all-MiniLM-L6-v2` | Any fastembed text model                                    |
 | `MAX_UPLOAD_MB`        | `10`                                     | Largest accepted file                                       |
 | `MAX_SESSIONS`         | `50`                                     | Sessions kept in memory; the least recently used is dropped |
@@ -93,7 +93,7 @@ The image installs only runtime dependencies, bakes in the embedding model so co
 
 | Where      | Command                     | What it does                                   |
 | ---------- | --------------------------- | ---------------------------------------------- |
-| `backend`  | `pytest`                    | 26 unit and API tests (no network, no key)     |
+| `backend`  | `pytest`                    | 40 unit and API tests (no network, no key)     |
 | `backend`  | `ruff check .`              | Lint                                           |
 | `backend`  | `ruff format .`             | Format                                         |
 | `frontend` | `npm run dev`               | Dev server with hot reload                     |
@@ -120,7 +120,7 @@ Both services run on free tiers; nothing here needs a paid plan.
 
 1. Render dashboard → **New → Blueprint** → pick this repository. Render reads [`render.yaml`](render.yaml): a Docker web service on the `free` plan, rooted at `backend/`, health check `/api/health`.
    (Already created as `document-rag-api`: https://document-rag-api-hhnl.onrender.com.)
-2. In the service's **Environment** tab, add `GROQ_API_KEY`.
+2. In the service's **Environment** tab, add `GROQ_API_KEY` (free: https://console.groq.com/keys). Until then the app answers with quoted passages.
 3. If the frontend lives on another domain, add it to `ALLOWED_ORIGINS`.
 
 Free-plan behaviour: the instance sleeps after 15 minutes without requests and takes about a minute to wake, and has 512 MB of memory (this service uses about 320 MB). Documents are kept in memory, so they're lost when it sleeps or redeploys.
@@ -141,9 +141,9 @@ The Render service currently deploys the `upgrade/industry-standard` branch. Aft
 | Symptom                                                    | Fix                                                                                       |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | "Can't reach the server…" in the UI                        | The API isn't running (locally) or is waking up (Render). Wait a minute and retry.        |
-| Banner: "The server has no Groq API key configured"        | Set `GROQ_API_KEY` in `backend/.env` (locally) or the Render dashboard, then restart.    |
+| Banner: "AI answers are switched off on this server"       | Set `GROQ_API_KEY` in `backend/.env` (locally) or the Render dashboard, then restart.    |
+| Answer marked "Best-matching passages" despite a key       | The note above the answer gives the reason: key rejected, rate limit, or model retired (set `GROQ_MODEL`). |
 | 429 "Limit of 20 questions per minute"                     | Wait a minute, or raise `ASKS_PER_MINUTE`.                                                |
-| 429 from Groq                                              | The free Groq quota is used up for now; wait and retry.                                   |
 | 413 on upload                                              | File is over `MAX_UPLOAD_MB`.                                                             |
 | 422 "No text could be extracted"                           | The PDF is scanned (images only). OCR isn't supported yet.                                |
 | CORS error in the browser console                          | Add the frontend's origin to `ALLOWED_ORIGINS` on the API.                                |

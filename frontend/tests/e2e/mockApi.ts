@@ -3,6 +3,8 @@ import type { Page, Route } from "@playwright/test";
 export interface MockOptions {
   apiKeyConfigured?: boolean;
   askStatus?: number;
+  /** Answer with quoted passages and this notice, as the backend does when the AI model is unavailable. */
+  passagesNotice?: string;
 }
 
 /** Fake backend: keeps the uploaded document list per test and records the session header. */
@@ -38,14 +40,24 @@ export async function mockApi(page: Page, opts: MockOptions = {}) {
     }
     if (path.endsWith("/ask")) {
       if (opts.askStatus && opts.askStatus !== 200)
-        return reply(route, opts.askStatus, { detail: "The server has no GROQ_API_KEY configured." });
+        return reply(route, opts.askStatus, { detail: "Limit of 20 questions per minute reached." });
       const { question } = req.postDataJSON();
       return reply(route, 200, {
-        answer: `The policy covers water damage. (${question})`,
+        answer: opts.passagesNotice
+          ? `“Water damage is covered when caused by a burst pipe.” (${state.documents[0]})`
+          : `The policy covers water damage. (${question})`,
+        mode: opts.passagesNotice ? "passages" : "ai",
+        notice: opts.passagesNotice ?? null,
         question,
         retrieved_chunks: 1,
         sources: [
-          { source: state.documents[0], chunk_index: 0, similarity: 0.82, preview: "Water damage is covered when…" },
+          {
+            source: state.documents[0],
+            chunk_index: 0,
+            similarity: 0.82,
+            preview: "Water damage is covered when caused by a burst pipe.",
+            text: "Section 2.\nWater damage is covered when caused by a burst pipe. Floods are excluded.",
+          },
         ],
       });
     }

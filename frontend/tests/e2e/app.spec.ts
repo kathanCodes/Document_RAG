@@ -35,14 +35,48 @@ test("documents accumulate and can be cleared", async ({ page }) => {
 });
 
 test("API errors are shown, not swallowed", async ({ page }) => {
-  await mockApi(page, { apiKeyConfigured: false, askStatus: 503 });
+  await mockApi(page, { askStatus: 429 });
   await page.goto("/");
-  await expect(page.getByRole("status")).toContainText("no Groq API key");
-
   await page.locator('input[type="file"]').first().setInputFiles(textFile("policy.txt"));
   await page.getByRole("textbox").fill("Anything?");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("alert").filter({ hasText: "GROQ_API_KEY" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "20 questions per minute" })).toBeVisible();
+});
+
+test("without an AI key, answers are quoted passages and say so", async ({ page }) => {
+  await mockApi(page, { apiKeyConfigured: false, passagesNotice: "AI answers are switched off on this server." });
+  await page.goto("/");
+  await expect(page.getByRole("status")).toContainText("AI answers are switched off");
+  await expect(page.getByText("They are not sent to any AI service.")).toBeVisible();
+
+  await page.locator('input[type="file"]').first().setInputFiles(textFile("policy.txt"));
+  await page.getByRole("textbox").fill("Is water damage covered?");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/“Water damage is covered when caused by a burst pipe.” \(policy.txt\)/)).toBeVisible();
+  await expect(page.getByText("Best-matching passages · 1 source")).toBeVisible();
+  await expect(page.getByText("DocuQuery AI")).toHaveCount(0);
+});
+
+test("a source opens from the keyboard with the matching passage marked", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await page.locator('input[type="file"]').first().setInputFiles(textFile("policy.txt"));
+  await page.getByRole("textbox").fill("Is water damage covered?");
+  await page.keyboard.press("Enter");
+
+  const card = page.getByRole("button", { name: /Open source 1: policy.txt, 82% match/ });
+  await card.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "policy.txt" });
+  await expect(dialog.locator("mark")).toHaveText("Water damage is covered when caused by a burst pipe.");
+  await expect(dialog).toContainText("Floods are excluded.");
+  await expect(dialog.getByRole("button", { name: "Close source" })).toBeFocused();
+  const scan = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(scan.violations).toEqual([]);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(card).toBeFocused();
 });
 
 test("upload zone works from the keyboard", async ({ page }) => {

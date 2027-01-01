@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { api, errorMessage } from "@/lib/api";
-import type { Source } from "@/lib/api";
+import type { AskResponse, Source } from "@/lib/api";
 
 import Hero from "@/components/Hero";
 import StatCard from "@/components/StatCard";
@@ -23,6 +23,8 @@ interface Message {
   content: string;
   sources?: Source[];
   chunksCount?: number;
+  mode?: AskResponse["mode"];
+  notice?: string | null;
 }
 
 // ─── Main Page ───
@@ -123,6 +125,8 @@ export default function Home() {
             content: result.answer,
             sources: result.sources,
             chunksCount: result.retrieved_chunks,
+            mode: result.mode,
+            notice: result.notice,
           },
         ]);
       } catch (err: unknown) {
@@ -135,6 +139,8 @@ export default function Home() {
     },
     [isAsking]
   );
+
+  const closeSource = useCallback(() => setSelectedSource(null), []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,7 +194,8 @@ export default function Home() {
 
         {apiKeyMissing && (
           <p role="status" className="mb-4 mx-auto max-w-2xl text-center text-sm rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-200 px-4 py-3">
-            The server has no Groq API key configured, so documents can be indexed but questions can&apos;t be answered yet.
+            AI answers are switched off on this server. Your questions return the best-matching passages from your
+            documents instead.
           </p>
         )}
 
@@ -209,7 +216,10 @@ export default function Home() {
               />
               <p className="text-center text-xs text-text-dim mt-6 max-w-sm mx-auto leading-relaxed">
                 Documents stay in server memory for this browser session only and are deleted after an hour of
-                inactivity. The excerpts relevant to each question are sent to Groq to generate the answer.
+                inactivity.{" "}
+                {apiKeyMissing
+                  ? "They are not sent to any AI service."
+                  : "The excerpts relevant to each question are sent to Groq to generate the answer."}
               </p>
             </motion.div>
           </div>
@@ -290,6 +300,8 @@ export default function Home() {
                         content={msg.content}
                         sources={msg.sources}
                         chunksCount={msg.chunksCount}
+                        mode={msg.mode}
+                        notice={msg.notice}
                         index={i}
                         onViewSource={(src) => setSelectedSource(src)}
                       />
@@ -311,7 +323,7 @@ export default function Home() {
       {/* ─── Chunk Viewer Modal ─── */}
       <ChunkViewer 
         source={selectedSource} 
-        onClose={() => setSelectedSource(null)} 
+        onClose={closeSource}
       />
     </div>
   );
