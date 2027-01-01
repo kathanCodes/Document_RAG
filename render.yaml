@@ -1,0 +1,16 @@
+# Render Blueprint for the Document RAG API (free instance type).
+# Free web services sleep after 15 minutes without traffic; the first request then takes ~1 minute.
+services:
+  - type: web
+    name: document-rag-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false # entered in the Render dashboard, never committed
+      - key: ALLOWED_ORIGINS
+        value: http://localhost:3000,https://kathan-docuquery.vercel.app,https://frontend-nine-khaki-66.vercel.app

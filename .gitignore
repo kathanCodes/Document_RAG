@@ -1,17 +1,23 @@
-# Environments
+# Environment and secrets
 .env
-venv/
-env/
-.conda/
+.env.*
+!.env.example
 
-# Python cache
+# Python
+.venv/
+venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 
-# Mac/OS system files (just in case)
-.DS_Store
-
-# Vector Database (Don't upload large local databases)
+# Local model cache and indexes
+.models/
 faiss_index/
 *.faiss
 *.pkl
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

@@ -31,6 +31,7 @@ export default function FileUpload({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (file) onUpload(file);
+      e.target.value = ""; // allow re-selecting the same file
     },
     [onUpload]
   );
@@ -45,6 +46,16 @@ export default function FileUpload({
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-label="Upload a PDF, DOCX or TXT document"
+        aria-busy={isUploading}
         className={`upload-zone p-6 text-center cursor-pointer ${
           dragOver ? "drag-over" : ""
         }`}
@@ -57,6 +68,7 @@ export default function FileUpload({
           accept=".pdf,.docx,.txt"
           onChange={handleFileChange}
           className="hidden"
+          tabIndex={-1}
         />
 
         {isUploading ? (
@@ -85,7 +97,7 @@ export default function FileUpload({
               {uploadedFile}
             </span>
             <span className="text-[0.65rem] text-text-dim">
-              Click or drag to replace
+              Click or drag to add another
             </span>
           </motion.div>
         ) : (

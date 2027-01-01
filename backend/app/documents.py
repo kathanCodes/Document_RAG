@@ -2,26 +2,30 @@
 document_processor.py — Document Loading & Chunking
 =====================================================
 WHAT THIS FILE DOES:
-  1. Loads policy documents (PDF, DOCX, TXT) from disk
+  1. Loads documents (PDF, DOCX, TXT) from disk
   2. Cleans the raw text (removes junk characters, normalizes whitespace)
   3. Splits the text into semantic chunks (keeps sentences & paragraphs together)
 
 WHY SEMANTIC CHUNKING?
   Hardcoded chunking slices text blindly (e.g. cutting a word or sentence in half).
-  Semantic chunking recursively looks for structural boundaries (paragraphs -> 
-  sentences -> words) so that complete thoughts stay intact, giving the LLM 
+  Semantic chunking recursively looks for structural boundaries (paragraphs ->
+  sentences -> words) so that complete thoughts stay intact, giving the LLM
   much better context.
 """
 
-import re
-import logging
-from pathlib import Path
-from typing import List, Dict, Any
+from __future__ import annotations
 
-# NEW: Import LangChain's semantic splitter
+import logging
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from config import CHUNK_SIZE, CHUNK_OVERLAP
+from .config import settings
+
+SUPPORTED_TYPES = {".pdf", ".docx", ".txt"}
 
 logger = logging.getLogger(__name__)
 
@@ -29,16 +33,12 @@ logger = logging.getLogger(__name__)
 # ─────────────────────────────────────────────────────────────────────────────
 # Data class: represents one chunk with its metadata
 # ─────────────────────────────────────────────────────────────────────────────
+@dataclass
 class DocumentChunk:
-    """A piece of text + where it came from."""
+    """A piece of text + where it came from (source file, chunk index, character span)."""
 
-    def __init__(self, text: str, metadata: Dict[str, Any]):
-        self.text = text          # The actual text content
-        self.metadata = metadata  # Source file, page number, chunk index, etc.
-
-    def __repr__(self):
-        preview = self.text[:80].replace("\n", " ")
-        return f"DocumentChunk(chars={len(self.text)}, preview='{preview}...')"
+    text: str
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -66,12 +66,12 @@ def clean_text(text: str) -> str:
 def split_into_chunks(
     text: str,
     source_name: str,
-    chunk_size: int = CHUNK_SIZE,
-    chunk_overlap: int = CHUNK_OVERLAP,
-) -> List[DocumentChunk]:
+    chunk_size: int = settings.chunk_size,
+    chunk_overlap: int = settings.chunk_overlap,
+) -> list[DocumentChunk]:
     """
     Split `text` into semantic chunks using LangChain's Recursive splitter.
-    
+
     This replaces the hardcoded slice method. It respects semantic boundaries
     by prioritizing paragraph breaks, then sentence breaks, then word breaks.
     """
@@ -82,7 +82,7 @@ def split_into_chunks(
         length_function=len,
         is_separator_regex=False,
         # These separators define the semantic boundaries (Paragraph -> Sentence -> Word)
-        separators=["\n\n", "\n", ". ", "? ", "! ", " ", ""]
+        separators=["\n\n", "\n", ". ", "? ", "! ", " ", ""],
     )
 
     # Let LangChain do the heavy lifting of semantic splitting
@@ -93,9 +93,9 @@ def split_into_chunks(
 
     for chunk_index, chunk_text in enumerate(raw_chunks):
         clean_chunk = chunk_text.strip()
-        
+
         # Skip tiny garbage chunks
-        if len(clean_chunk) < 50:
+        if len(clean_chunk) < settings.min_chunk_chars:
             continue
 
         # Try to find the exact start character index for metadata
@@ -123,14 +123,36 @@ def split_into_chunks(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Passages: the small pieces that are matched against a question
+# ─────────────────────────────────────────────────────────────────────────────
+PAGE_MARKER = re.compile(r"\[Page \d+\]")
+
+
+def split_into_passages(text: str) -> list[str]:
+    """
+    Split a chunk into short passages (about one paragraph each).
+
+    One vector for a whole chunk blurs its topics together, and the embedding
+    model ignores everything after 256 tokens. So passages are embedded and
+    searched, and the chunk around the best ones is used as context
+    ("small-to-big" retrieval). Every passage is an exact quote of the chunk.
+    """
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=settings.passage_size,
+        chunk_overlap=0,
+        separators=["\n\n", "\n", ". ", "? ", "! ", " ", ""],
+        keep_separator="end",  # a full stop stays with its sentence
+    )
+    parts = (part.strip() for block in PAGE_MARKER.split(text) for part in splitter.split_text(block))
+    return [part for part in parts if len(part) >= settings.min_passage_chars] or [text[: settings.passage_size]]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Loaders — one function per file type
 # ─────────────────────────────────────────────────────────────────────────────
 def load_pdf(file_path: str) -> str:
     """Extract text from a PDF using pypdf."""
-    try:
-        from pypdf import PdfReader
-    except ImportError:
-        raise ImportError("Run: pip install pypdf")
+    from pypdf import PdfReader
 
     reader = PdfReader(file_path)
     pages_text = []
@@ -148,10 +170,7 @@ def load_pdf(file_path: str) -> str:
 
 def load_docx(file_path: str) -> str:
     """Extract text from a Word document (.docx)."""
-    try:
-        from docx import Document
-    except ImportError:
-        raise ImportError("Run: pip install python-docx")
+    from docx import Document
 
     doc = Document(file_path)
     paragraphs = [para.text for para in doc.paragraphs if para.text.strip()]
@@ -162,7 +181,7 @@ def load_docx(file_path: str) -> str:
 
 def load_txt(file_path: str) -> str:
     """Load a plain text file."""
-    with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+    with open(file_path, encoding="utf-8", errors="ignore") as f:
         text = f.read()
     logger.info(f"Loaded TXT: {file_path} ({len(text)} chars)")
     return text
@@ -171,48 +190,26 @@ def load_txt(file_path: str) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 # Main public function: load + clean + chunk
 # ─────────────────────────────────────────────────────────────────────────────
-def process_document(file_path: str) -> List[DocumentChunk]:
+def process_document(file_path: str, source_name: str | None = None) -> list[DocumentChunk]:
     """
     Full pipeline for a single document:
       load → clean → chunk → return list of DocumentChunk
+
+    `source_name` is the name shown to users. Uploads are saved to a temporary
+    file first, so without it the answers would cite names like "tmpyv_ryymu.pdf".
     """
     path = Path(file_path)
     if not path.exists():
         raise FileNotFoundError(f"Document not found: {file_path}")
 
     suffix = path.suffix.lower()
-
-    # Step 1: Load raw text
-    if suffix == ".pdf":
-        raw_text = load_pdf(file_path)
-    elif suffix == ".docx":
-        raw_text = load_docx(file_path)
-    elif suffix == ".txt":
-        raw_text = load_txt(file_path)
-    else:
+    loaders = {".pdf": load_pdf, ".docx": load_docx, ".txt": load_txt}
+    if suffix not in loaders:
         raise ValueError(f"Unsupported file type: {suffix}. Use .pdf, .docx, or .txt")
 
-    # Step 2: Clean
-    cleaned_text = clean_text(raw_text)
-
+    cleaned_text = clean_text(loaders[suffix](file_path))
     if not cleaned_text:
-        raise ValueError(f"No text could be extracted from: {file_path}")
+        raise ValueError(f"No text could be extracted from: {source_name or path.name}")
 
-    logger.info(f"Extracted {len(cleaned_text)} characters from {path.name}")
-
-    # Step 3: Chunk
-    chunks = split_into_chunks(cleaned_text, source_name=path.name)
-    return chunks
-
-
-def process_multiple_documents(file_paths: List[str]) -> List[DocumentChunk]:
-    """Process several documents and combine all chunks."""
-    all_chunks = []
-    for file_path in file_paths:
-        try:
-            chunks = process_document(file_path)
-            all_chunks.extend(chunks)
-        except Exception as e:
-            logger.error(f"Failed to process {file_path}: {e}")
-    logger.info(f"Total chunks from {len(file_paths)} documents: {len(all_chunks)}")
-    return all_chunks
+    logger.info(f"Extracted {len(cleaned_text)} characters from {source_name or path.name}")
+    return split_into_chunks(cleaned_text, source_name=source_name or path.name)
