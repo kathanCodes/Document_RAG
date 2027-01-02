@@ -156,7 +156,7 @@ Both are free tiers. See [SETUP.md](SETUP.md#deployment).
 ## Documentation
 
 - [SETUP.md](SETUP.md): installation, configuration, running, deployment and troubleshooting.
-- [docs/REPORT.md](docs/REPORT.md): project report (design, audit, fixes, testing, limitations).
+- [docs/REPORT.md](docs/REPORT.md) ([PDF](docs/REPORT.pdf)): project report (design, audit, fixes, testing, limitations).
 
 ## License
 
